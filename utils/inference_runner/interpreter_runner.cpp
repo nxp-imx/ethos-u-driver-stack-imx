@@ -34,7 +34,6 @@ using namespace EthosU;
 
 namespace {
 int64_t defaultTimeout = 60000000000;
-int64_t defaultArenaSizeOfMB = 16;
 
 void help(const string exe) {
     cerr << "Usage: " << exe << " [ARGS]\n";
@@ -48,7 +47,7 @@ void help(const string exe) {
     cerr << "                    PMU counter to enable followed by eventid, can be passed multiple times.\n";
     cerr << "    -C --cycles     Enable cycle counter for inference.\n";
     cerr << "    -t --timeout    Timeout in nanoseconds (default " << defaultTimeout << ").\n";
-    cerr << "    -a --arena      TFLite-micro arena memory size (default " << defaultArenaSizeOfMB << "MB).\n";
+    cerr << "    -a --arena      TFLite-micro arena memory size (default " << DEFAULT_ARENA_SIZE_OF_MB << "MB).\n";
     cerr << "    -p              Print OFM.\n";
     cerr << endl;
 }
@@ -92,7 +91,7 @@ int main(int argc, char *argv[]) {
     bool enableCycleCounter = false;
     std::vector<string> labels;
     size_t labelCount;
-    int64_t arenaSizeOfMB      = defaultArenaSizeOfMB;
+    int64_t arenaSizeOfMB      = DEFAULT_ARENA_SIZE_OF_MB;
 
     for (int i = 1; i < argc; ++i) {
         const string arg(argv[i]);

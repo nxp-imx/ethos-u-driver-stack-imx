@@ -404,28 +404,8 @@ const std::vector<size_t> &Network::getIfmDims() const {
     return ifmDims;
 }
 
-size_t Network::getIfmSize() const {
-    size_t size = 0;
-
-    for (auto s : ifmDims) {
-        size += s;
-    }
-
-    return size;
-}
-
 const std::vector<size_t> &Network::getOfmDims() const {
     return ofmDims;
-}
-
-size_t Network::getOfmSize() const {
-    size_t size = 0;
-
-    for (auto s : ofmDims) {
-        size += s;
-    }
-
-    return size;
 }
 
 size_t Network::getInputCount() const {
@@ -501,37 +481,24 @@ Inference::~Inference() noexcept(false) {
     Log(Severity::Info) << "~Inference(). this=" << this << endl;
 }
 
-void Inference::create(std::vector<uint32_t> &counterConfigs, bool cycleCounterEnable = false) {
+void Inference::create(std::vector<uint32_t> &counterConfigs, bool cycleCounterEnable, MemoryLayout layout) {
     ethosu_uapi_inference_create uapi;
-
-    if (ifmBuffers.size() > ETHOSU_FD_MAX) {
-        throw Exception("IFM buffer overflow");
-    }
-
-    if (ofmBuffers.size() > ETHOSU_FD_MAX) {
-        throw Exception("OFM buffer overflow");
-    }
 
     if (counterConfigs.size() != ETHOSU_PMU_EVENT_MAX) {
         throw Exception("Wrong size of counter configurations");
     }
 
-    uapi.ifm_count = 0;
-    uapi.ifm_fd[uapi.ifm_count++] = arenaBuffer->getFd();
-    for (auto it : ifmBuffers) {
-        uapi.ifm_fd[uapi.ifm_count++] = it->getFd();
-    }
-
     uapi.ofm_count = 0;
-    for (auto it : ofmBuffers) {
-        uapi.ofm_fd[uapi.ofm_count++] = it->getFd();
-    }
+    uapi.ifm_count = 1;
+    uapi.ifm_fd[0] = arenaBuffer->getFd();
 
     for (int i = 0; i < ETHOSU_PMU_EVENT_MAX; i++) {
         uapi.pmu_config.events[i] = counterConfigs[i];
     }
 
     uapi.pmu_config.cycle_count = cycleCounterEnable;
+    uapi.memory_layout = layout;
+    uapi.inference_type = ETHOSU_UAPI_INFERENCE_MODEL;
 
     fd = network->ioctl(ETHOSU_IOCTL_INFERENCE_CREATE, static_cast<void *>(&uapi));
 
@@ -544,6 +511,14 @@ std::vector<uint32_t> Inference::initializeCounterConfig() {
 
 uint32_t Inference::getMaxPmuEventCounters() {
     return ETHOSU_PMU_EVENT_MAX;
+}
+
+bool Inference::invoke(int64_t timeoutNanos) const {
+    ethosu_uapi_result_status uapi;
+    eioctl(fd, ETHOSU_IOCTL_INFERENCE_INVOKE, static_cast<void *>(&uapi));
+
+    int ret = this->wait(timeoutNanos);
+    return ret;
 }
 
 bool Inference::wait(int64_t timeoutNanos) const {
@@ -625,12 +600,8 @@ const shared_ptr<Network> Inference::getNetwork() const {
     return network;
 }
 
-vector<shared_ptr<Buffer>> &Inference::getIfmBuffers() {
-    return ifmBuffers;
-}
-
-vector<shared_ptr<Buffer>> &Inference::getOfmBuffers() {
-    return ofmBuffers;
+shared_ptr<Buffer> &Inference::getArenaBuffer() {
+    return arenaBuffer;
 }
 
 /****************************************************************************
@@ -673,6 +644,19 @@ Interpreter::Interpreter(const char *model, const char *_device, int64_t _arenaS
     size_t arena_buffer_size = arenaSizeOfMB << 20;
     arenaBuffer = make_shared<Buffer>(device, arena_buffer_size);
     arenaBuffer->resize(arena_buffer_size);
+
+    layout.input_count = network->getInputCount();
+    for (int i = 0; i < layout.input_count; i ++) {
+        layout.input_offset[i] = network->getInputDataOffset(i);
+        layout.input_size[i] = network->getIfmDims()[i];
+    }
+    layout.output_count = network->getOutputCount();
+    for (int i = 0; i < layout.output_count; i ++) {
+        layout.output_offset[i] = network->getOutputDataOffset(i);
+        layout.output_size[i] = network->getOfmDims()[i];
+    }
+    inference = make_shared<Inference>(network, arenaBuffer,
+                                pmuCounters, enableCycleCounter, layout);
 }
 
 void Interpreter::SetPmuCycleCounters(vector<uint8_t> counters, bool cycleCounter) {
@@ -685,9 +669,7 @@ void Interpreter::SetPmuCycleCounters(vector<uint8_t> counters, bool cycleCounte
 }
 
 void Interpreter::Invoke(int64_t timeoutNanos) {
-    inference = make_shared<Inference>(network, arenaBuffer,
-                                pmuCounters, enableCycleCounter);
-    inference->wait(timeoutNanos);
+    inference->invoke(timeoutNanos);
 
     if (inference->status() != InferenceStatus::OK) {
         throw Exception("Failed to invoke.");

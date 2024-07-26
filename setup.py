@@ -22,9 +22,10 @@ import os
 
 bind11_inc = pybind11.get_include()
 ethosu_inc = './driver_library/include/'
+kernel_inc = './kernel_driver/include/'
 
 wrapper = Extension('ethosu.interpreter',
-                    include_dirs = [bind11_inc, ethosu_inc],
+                    include_dirs = [bind11_inc, ethosu_inc, kernel_inc],
                     libraries = ['ethosu'],
                     library_dirs = ["."],
                     sources = ['python/interpreter_wrapper.cpp'])

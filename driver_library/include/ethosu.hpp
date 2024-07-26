@@ -24,6 +24,8 @@
 #include <string>
 #include <vector>
 
+#include <uapi/ethosu.h>
+
 #define DEFAULT_ARENA_SIZE_OF_MB 16
 #define ETHOSU_PMU_EVENT_MAX 4
 
@@ -42,6 +44,8 @@
 #undef minor
 
 namespace EthosU {
+
+typedef ethosu_uapi_memory_layout MemoryLayout;
 
 class Exception : public std::exception {
 public:
@@ -170,9 +174,7 @@ public:
     int ioctl(unsigned long cmd, void *data = nullptr);
     std::shared_ptr<Buffer> getBuffer();
     const std::vector<size_t> &getIfmDims() const;
-    size_t getIfmSize() const;
     const std::vector<size_t> &getOfmDims() const;
-    size_t getOfmSize() const;
 
     size_t getInputCount() const;
     size_t getOutputCount() const;
@@ -215,54 +217,12 @@ std::ostream &operator<<(std::ostream &out, const InferenceStatus &v);
 
 class Inference {
 public:
-    template <typename T>
-    Inference(const std::shared_ptr<Network> &network,
-              const T &ifmBegin,
-              const T &ifmEnd,
-              const T &ofmBegin,
-              const T &ofmEnd) :
-        network(network) {
-        std::copy(ifmBegin, ifmEnd, std::back_inserter(ifmBuffers));
-        std::copy(ofmBegin, ofmEnd, std::back_inserter(ofmBuffers));
-        std::vector<uint32_t> counterConfigs = initializeCounterConfig();
-
-        // Init tensor arena buffer
-        size_t arena_buffer_size = DEFAULT_ARENA_SIZE_OF_MB << 20;
-        arenaBuffer = std::make_shared<Buffer>(network->getDevice(), arena_buffer_size);
-        arenaBuffer->resize(arena_buffer_size);
-
-        create(counterConfigs, false);
-    }
-    template <typename T, typename U>
-    Inference(const std::shared_ptr<Network> &network,
-              const T &ifmBegin,
-              const T &ifmEnd,
-              const T &ofmBegin,
-              const T &ofmEnd,
-              const U &counters,
-              bool enableCycleCounter) :
-        network(network) {
-        std::copy(ifmBegin, ifmEnd, std::back_inserter(ifmBuffers));
-        std::copy(ofmBegin, ofmEnd, std::back_inserter(ofmBuffers));
-        std::vector<uint32_t> counterConfigs = initializeCounterConfig();
-
-        if (counters.size() > counterConfigs.size())
-            throw EthosU::Exception("PMU Counters argument to large.");
-
-        // Init tensor arena buffer
-        size_t arena_buffer_size = DEFAULT_ARENA_SIZE_OF_MB << 20;
-        arenaBuffer = std::make_shared<Buffer>(network->getDevice(), arena_buffer_size);
-        arenaBuffer->resize(arena_buffer_size);
-
-        std::copy(counters.begin(), counters.end(), counterConfigs.begin());
-        create(counterConfigs, enableCycleCounter);
-    }
-
     template <typename T, typename U>
     Inference(const std::shared_ptr<Network> &network,
               const T &arenaBuffer,
               const U &counters,
-              bool enableCycleCounter) :
+              bool enableCycleCounter,
+              MemoryLayout layout) :
         network(network), arenaBuffer(arenaBuffer) {
 
         std::vector<uint32_t> counterConfigs = initializeCounterConfig();
@@ -271,21 +231,20 @@ public:
             throw EthosU::Exception("PMU Counters argument to large.");
 
         std::copy(counters.begin(), counters.end(), counterConfigs.begin());
-        create(counterConfigs, enableCycleCounter);
+        create(counterConfigs, enableCycleCounter, layout);
     }
 
 
     virtual ~Inference() noexcept(false);
-
     bool wait(int64_t timeoutNanos = -1) const;
+    bool invoke(int64_t timeoutNanos = -1) const;
     const std::vector<uint32_t> getPmuCounters() const;
     uint64_t getCycleCounter() const;
     bool cancel() const;
     InferenceStatus status() const;
     int getFd() const;
     const std::shared_ptr<Network> getNetwork() const;
-    std::vector<std::shared_ptr<Buffer>> &getIfmBuffers();
-    std::vector<std::shared_ptr<Buffer>> &getOfmBuffers();
+    std::shared_ptr<Buffer> &getArenaBuffer();
 
     static uint32_t getMaxPmuEventCounters();
 
@@ -293,13 +252,11 @@ public:
     char* getOutputData(int index = 0);
 
 private:
-    void create(std::vector<uint32_t> &counterConfigs, bool enableCycleCounter);
+    void create(std::vector<uint32_t> &counterConfigs, bool enableCycleCounter, MemoryLayout layout);
     std::vector<uint32_t> initializeCounterConfig();
 
     int fd;
     const std::shared_ptr<Network> network;
-    std::vector<std::shared_ptr<Buffer>> ifmBuffers;
-    std::vector<std::shared_ptr<Buffer>> ofmBuffers;
     std::shared_ptr<Buffer> arenaBuffer;
 };
 
@@ -363,6 +320,7 @@ private:
     int64_t arenaSizeOfMB;
     std::vector<uint8_t> pmuCounters;
     bool enableCycleCounter;
+    MemoryLayout layout;
 };
 
 } // namespace EthosU

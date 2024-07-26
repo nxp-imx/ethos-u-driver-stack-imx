@@ -50,7 +50,6 @@ void help(const string exe) {
     cerr << "                    PMU counter to enable followed by eventid, can be passed multiple times.\n";
     cerr << "    -C --cycles     Enable cycle counter for inference.\n";
     cerr << "    -t --timeout    Timeout in nanoseconds (default " << defaultTimeout << ").\n";
-    cerr << "    -p              Print OFM.\n";
     cerr << endl;
 }
 
@@ -102,41 +101,46 @@ shared_ptr<Inference> createInference(Device &device,
                                       const string &filename,
                                       const std::vector<uint8_t> &counters,
                                       bool enableCycleCounter) {
-    // Create IFM buffers
-    vector<shared_ptr<Buffer>> ifm;
-    for (int i = 0; i < network->getIfmDims().size(); i ++) {
-        auto ifmSize = network->getIfmDims()[i];
-        shared_ptr<Buffer> buffer = make_shared<Buffer>(device, ifmSize);
-        buffer->resize(ifmSize);
+    MemoryLayout layout;
+    // Create arena buffers
+    size_t arena_buffer_size = DEFAULT_ARENA_SIZE_OF_MB << 20;
+    auto arenaBuffer = make_shared<Buffer>(device, arena_buffer_size);
+    arenaBuffer->resize(arena_buffer_size);
+
+    // Setup input buffer layout and get input data
+    layout.input_count = network->getInputCount();
+    for (int i = 0; i < layout.input_count; i ++) {
+        layout.input_offset[i] = network->getInputDataOffset(i);
+        layout.input_size[i] = network->getIfmDims()[i];
 
         auto inputType = network->getIfmTypes()[i];
         auto inputShape = network->getIfmShapes()[i];
+	auto input_ptr = arenaBuffer->data() + layout.input_offset[i];
         switch (inputType) {
             case TensorType::TensorType_UINT8:
-                getInputFromFile<uint8_t>(filename, (uint8_t*)buffer->data(), inputShape);
+                getInputFromFile<uint8_t>(filename, (uint8_t*)input_ptr, inputShape);
                 break;
             case TensorType::TensorType_INT8:
-                getInputFromFile<int8_t>(filename, (int8_t*)buffer->data(), inputShape);
+                getInputFromFile<int8_t>(filename, (int8_t*)input_ptr, inputShape);
                 break;
             case TensorType::TensorType_FLOAT32:
-                getInputFromFile<float>(filename, (float*)buffer->data(), inputShape);
+                getInputFromFile<float>(filename, (float*)input_ptr, inputShape);
                 break;
             default:
                 cerr << "Unknown input tensor data type" << endl;
                 exit(1);
         }
-
-        ifm.push_back(buffer);
     }
 
-    // Create OFM buffers
-    vector<shared_ptr<Buffer>> ofm;
-    for (auto size : network->getOfmDims()) {
-        ofm.push_back(make_shared<Buffer>(device, size));
+    // Setup output buffer layout
+    layout.output_count = network->getOutputCount();
+    for (int i = 0; i < layout.output_count; i ++) {
+        layout.output_offset[i] = network->getOutputDataOffset(i);
+        layout.output_size[i] = network->getOfmDims()[i];
+    printf("output offset(%d)..size(%d)....\n", layout.output_offset[i], layout.output_size[i]);
     }
 
-    return make_shared<Inference>(
-        network, ifm.begin(), ifm.end(), ofm.begin(), ofm.end(), counters, enableCycleCounter);
+    return make_shared<Inference>(network, arenaBuffer, counters, enableCycleCounter, layout);
 }
 
 ostream &operator<<(ostream &os, Buffer &buf) {
@@ -164,7 +168,6 @@ int main(int argc, char *argv[]) {
     std::vector<string> labels;
     size_t labelCount;
     int64_t timeout         = defaultTimeout;
-    bool print              = false;
     bool enableCycleCounter = false;
 
     for (int i = 1; i < argc; ++i) {
@@ -211,8 +214,6 @@ int main(int argc, char *argv[]) {
             enabledCounters[pmu] = event;
         } else if (arg == "--cycles" || arg == "-C") {
             enableCycleCounter = true;
-        } else if (arg == "-p") {
-            print = true;
         } else {
             cerr << "Error: Invalid argument '" << arg << "'" << endl;
             help(exe);
@@ -281,16 +282,12 @@ int main(int argc, char *argv[]) {
             inferences.push_back(createInference(device, network, filename, enabledCounters, enableCycleCounter));
         }
 
-        cout << "Wait for inferences" << endl;
-
         int ofmIndex = 0;
         for (auto &inference : inferences) {
-            cout << "Inference status: " << inference->status() << endl;
-
             /* make sure the wait completes ok */
             try {
                 cout << "Wait for inference" << endl;
-                bool timedout = inference->wait(timeout);
+                bool timedout = inference->invoke(timeout);
                 if (timedout) {
                     cout << "Inference timed out, cancelling it" << endl;
                     bool aborted = inference->cancel();
@@ -313,32 +310,31 @@ int main(int argc, char *argv[]) {
                     exit(1);
                 }
 
+		auto arenaBuffer = inference->getArenaBuffer();
+		auto output_count = network->getOutputCount();
+		auto output_size = network->getOfmDims();
+
                 /* The inference completed and has ok status */
-                for (auto &ofmBuffer : inference->getOfmBuffers()) {
-                    cout << "OFM size: " << ofmBuffer->size() << endl;
-
-                    if (print) {
-                        cout << "OFM data: " << *ofmBuffer << endl;
-                    }
-
-                    ofmStream.write(ofmBuffer->data(), ofmBuffer->size());
+                for (int i = 0; i < network->getOutputCount(); i ++) {
+                    cout << "Output size: " << output_size[i] << endl;
+                    ofmStream.write(arenaBuffer->data() + network->getOutputDataOffset(i), output_size[i]);
                 }
 
                 ofmStream.flush();
 
                 /* Process the inference result */
                 InferenceResult results;
-                if (inference->getOfmBuffers().size() > 1 ) {
+                if (output_count > 1 ) {
                     //for ssd model
                     std::vector<void*> outputData;
-                    for (auto &ofmBuffer : inference->getOfmBuffers()) {
-                        outputData.push_back(ofmBuffer->data());
+                    for (int i = 0; i < network->getOutputCount(); i ++) {
+                        outputData.push_back(arenaBuffer->data() + network->getOutputDataOffset(i));
                     }
                     results = getBoundingBoxes(outputData, 4);
                 } else {
                     size_t count = network->getOfmShapes()[0][1];
                     // for image classification model
-                    auto data = inference->getOfmBuffers()[0]->data();
+                    auto data = arenaBuffer->data() + network->getOutputDataOffset(0);
                     switch (network->getOfmTypes()[0]) {
                         case TensorType::TensorType_UINT8:
                             results = getTopN<uint8_t>((uint8_t*)data, 0.23, count, 0, 255.0);

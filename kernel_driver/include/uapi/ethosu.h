@@ -1,5 +1,6 @@
 /*
- * Copyright (c) 2020-2023 Arm Limited.
+ * Copyright (c) 2020-2022 Arm Limited.
+ * Copyright 2024 NXP
  *
  * This program is free software and is provided to you under the terms of the
  * GNU General Public License version 2 as published by the Free Software
@@ -62,9 +63,12 @@ namespace EthosU {
 						   struct ethosu_uapi_result_status)
 #define ETHOSU_IOCTL_INFERENCE_CANCEL   ETHOSU_IOR(0x32, \
 						   struct ethosu_uapi_cancel_inference_status)
+#define ETHOSU_IOCTL_INFERENCE_INVOKE   ETHOSU_IOR(0x33, \
+						   struct ethosu_uapi_result_status)
 
 /* Maximum number of IFM/OFM file descriptors per network */
 #define ETHOSU_FD_MAX                   16
+
 /* Maximum number of dimensions for input and output */
 #define ETHOSU_DIM_MAX                   8
 
@@ -125,7 +129,7 @@ enum ethosu_uapi_network_type {
  * @index:	Buffer index compiled into firmware binary.
  */
 struct ethosu_uapi_network_create {
-	uint32_t type;
+	__u32 type;
 	union {
 		__u32 fd;
 		__u32 index;
@@ -237,8 +241,22 @@ struct ethosu_uapi_device_capabilities {
  * enum ethosu_uapi_inference_type - Inference type
  */
 enum ethosu_uapi_inference_type {
-        ETHOSU_UAPI_INFERENCE_MODEL = 0,
-        ETHOSU_UAPI_INFERENCE_OP
+	ETHOSU_UAPI_INFERENCE_MODEL = 0,
+	ETHOSU_UAPI_INFERENCE_OP
+};
+
+/**
+ *
+ */
+struct ethosu_uapi_memory_layout {
+        __u32                         flash_offset;
+        __u32                         arena_offset;
+        __u32                         input_count;
+        __u32                         input_offset[ETHOSU_FD_MAX];
+        __u32                         input_size[ETHOSU_FD_MAX];
+        __u32                         output_count;
+        __u32                         output_offset[ETHOSU_FD_MAX];
+        __u32                         output_size[ETHOSU_FD_MAX];
 };
 
 /**
@@ -253,7 +271,8 @@ struct ethosu_uapi_inference_create {
 	__u32                         ifm_fd[ETHOSU_FD_MAX];
 	__u32                         ofm_count;
 	__u32                         ofm_fd[ETHOSU_FD_MAX];
-        enum ethosu_uapi_inference_type inference_type;
+	struct ethosu_uapi_memory_layout memory_layout;
+	enum ethosu_uapi_inference_type inference_type;
 	struct ethosu_uapi_pmu_config pmu_config;
 };
 
