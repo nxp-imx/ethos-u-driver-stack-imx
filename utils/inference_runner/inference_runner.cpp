@@ -137,7 +137,6 @@ shared_ptr<Inference> createInference(Device &device,
     for (int i = 0; i < layout.output_count; i ++) {
         layout.output_offset[i] = network->getOutputDataOffset(i);
         layout.output_size[i] = network->getOfmDims()[i];
-    printf("output offset(%d)..size(%d)....\n", layout.output_offset[i], layout.output_size[i]);
     }
 
     return make_shared<Inference>(network, arenaBuffer, counters, enableCycleCounter, layout);
