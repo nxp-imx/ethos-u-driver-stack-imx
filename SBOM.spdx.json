@@ -1,0 +1,35 @@
+{
+  "SPDXID": "SPDXRef-DOCUMENT",
+  "spdxVersion": "SPDX-2.3",
+  "creationInfo": {
+    "created": "2026-06-02T02:40:13Z",
+    "creators": [
+      "Organization: NXP"
+    ],
+    "licenseListVersion": "3.26"
+  },
+  "name": "ethos-u-driver-stack-imx-lf-6.18.20-2.0.0",
+  "dataLicense": "CC0-1.0",
+  "documentNamespace": "https://nxp.com/spdx/26460301-42bf-460a-8bd4-6667f0849d60",
+  "packages": [
+    {
+      "SPDXID": "SPDXRef-package-26460301-42bf-460a-8bd4-6667f0849d60",
+      "name": "ethos-u-driver-stack-imx",
+      "versionInfo": "lf-6.18.20-2.0.0",
+      "licenseConcluded": "Apache-2.0",
+      "licenseDeclared": "Apache-2.0",
+      "downloadLocation": "https://github.com/nxp-imx/ethos-u-driver-stack-imx -b lf-6.18.20-2.0.0",
+      "originator": "Organization: NXP",
+      "supplier": "NOASSERTION",
+      "externalRefs": [],
+      "filesAnalyzed": false
+    }
+  ],
+  "relationships": [
+    {
+      "spdxElementId": "SPDXRef-DOCUMENT",
+      "relationshipType": "DESCRIBES",
+      "relatedSpdxElement": "SPDXRef-package-26460301-42bf-460a-8bd4-6667f0849d60"
+    }
+  ]
+}
