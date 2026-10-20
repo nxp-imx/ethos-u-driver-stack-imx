@@ -25,6 +25,7 @@
 #include <vector>
 
 #include <uapi/ethosu.h>
+#include <cstdint>
 
 #define DEFAULT_ARENA_SIZE_OF_MB 16
 #define ETHOSU_PMU_EVENT_MAX 4
