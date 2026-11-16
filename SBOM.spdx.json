@@ -2,23 +2,23 @@
   "SPDXID": "SPDXRef-DOCUMENT",
   "spdxVersion": "SPDX-2.3",
   "creationInfo": {
-    "created": "2026-08-25T03:29:26Z",
+    "created": "2026-11-15T12:32:18Z",
     "creators": [
       "Organization: NXP"
     ],
     "licenseListVersion": "3.28"
   },
-  "name": "ethos-u-driver-stack-imx-lf-6.18.37-2.1.0",
+  "name": "ethos-u-driver-stack-imx-lf-6.18.54-2.2.0",
   "dataLicense": "CC0-1.0",
-  "documentNamespace": "https://nxp.com/spdx/58d9677e-368b-43f4-855d-4d8d83e3f14a",
+  "documentNamespace": "https://nxp.com/spdx/4f15c056-7a45-46e1-956f-27b336346552",
   "packages": [
     {
-      "SPDXID": "SPDXRef-package-58d9677e-368b-43f4-855d-4d8d83e3f14a",
+      "SPDXID": "SPDXRef-package-4f15c056-7a45-46e1-956f-27b336346552",
       "name": "ethos-u-driver-stack-imx",
-      "versionInfo": "lf-6.18.37-2.1.0",
-      "licenseConcluded": "Apache-2.0",
-      "licenseDeclared": "Apache-2.0",
-      "downloadLocation": "https://github.com/nxp-imx/ethos-u-driver-stack-imx -b lf-6.18.37-2.1.0",
+      "versionInfo": "lf-6.18.54-2.2.0",
+      "licenseConcluded": "(Apache-2.0)",
+      "licenseDeclared": "(Apache-2.0)",
+      "downloadLocation": "https://github.com/nxp-imx/ethos-u-driver-stack-imx -b lf-6.18.54-2.2.0",
       "originator": "Organization: NXP",
       "supplier": "NOASSERTION",
       "externalRefs": [],
@@ -29,7 +29,7 @@
     {
       "spdxElementId": "SPDXRef-DOCUMENT",
       "relationshipType": "DESCRIBES",
-      "relatedSpdxElement": "SPDXRef-package-58d9677e-368b-43f4-855d-4d8d83e3f14a"
+      "relatedSpdxElement": "SPDXRef-package-4f15c056-7a45-46e1-956f-27b336346552"
     }
   ]
 }
